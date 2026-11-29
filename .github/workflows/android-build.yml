@@ -19,7 +19,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Check preinstalled Android SDK
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Check Android SDK
         run: sdkmanager --version
       - run: sdkmanager "platforms;android-35" "ndk;27.1.12297006" "cmake;3.22.1"
       - run: npm install --no-audit --no-fund
