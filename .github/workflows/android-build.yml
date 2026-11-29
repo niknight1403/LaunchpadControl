@@ -1,0 +1,39 @@
+name: Android native build
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main, 'auragrid/native-build-1.2']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "ndk;27.1.12297006" "cmake;3.22.1"
+      - run: npm install --no-audit --no-fund
+      - run: npx expo install --fix
+      - run: npx expo prebuild --platform android --no-clean
+      - run: node scripts/wire-android.cjs
+      - run: npm run typecheck
+      - run: bash gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a
+        working-directory: android
+      - name: Verify native core in APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -Z1 "$APK" | grep -Fx lib/arm64-v8a/libauragrid_core.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auragrid-arm64-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
