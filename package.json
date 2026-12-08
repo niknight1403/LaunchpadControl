@@ -12,7 +12,8 @@
     "test": "tsc --noEmit",
     "test:logic": "esbuild scripts/selftest.ts --bundle --platform=node --format=cjs --outfile=.tmp/selftest.cjs && node .tmp/selftest.cjs",
     "check": "tools/ci/check.sh",
-    "ci:types": "tsc -p tools/ci/tsconfig.json"
+    "ci:types": "tsc -p tools/ci/tsconfig.json",
+    "ios": "expo run:ios"
   },
   "dependencies": {
     "expo": "~54.0.0",

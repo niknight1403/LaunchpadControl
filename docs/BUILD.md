@@ -9,7 +9,7 @@ silent bridge, which is fine for UI, MIDI and agent work.
 |---|---|---|
 | Node | 20+ | Expo SDK 54 |
 | JDK | 17 | AGP 8.x |
-| Android SDK | compile 35, min 29 | Foreground service types need 34+ |
+| Android SDK | compile 36, min 29 | Foreground service types need 34+ |
 | NDK | 27.1.12297006 | C++20, matching the entries in `app.json` |
 | CMake | 3.22+ | ships with the NDK |
 

@@ -45,6 +45,80 @@ jobs:
             android/app/src/main/cpp/tests/core_selftest.cpp -o core_selftest
           ./core_selftest
 
-  # Not covered on purpose: the Android app build (Gradle + NDK + Oboe) needs the
-  # Android SDK and a licensed NDK image. That runs locally per docs/BUILD.md.
-  # Everything else that can be verified without a device is verified here.
+
+  android:
+    name: Native Android APK (Oboe and JSI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle
+            android/gradle/wrapper/gradle-wrapper.properties
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Android native toolchain
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$RUNNER_TEMP/android-sdk}}"
+          if [[ ! -d "$sdk" || ! -w "$sdk" ]]; then
+            sdk="$RUNNER_TEMP/android-sdk"
+          fi
+          mkdir -p "$sdk"
+          manager="$(command -v sdkmanager || true)"
+          if [[ -z "$manager" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -mindepth 3 -maxdepth 3 -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          fi
+          if [[ -z "$manager" ]]; then
+            temp="$(mktemp -d)"
+            trap 'rm -rf -- "$temp"' EXIT
+            curl --fail --silent --show-error --location --retry 3 \
+              https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip \
+              -o "$temp/tools.zip"
+            unzip -q "$temp/tools.zip" -d "$temp"
+            mkdir -p "$sdk/cmdline-tools"
+            test ! -e "$sdk/cmdline-tools/13114758"
+            mv "$temp/cmdline-tools" "$sdk/cmdline-tools/13114758"
+            manager="$sdk/cmdline-tools/13114758/bin/sdkmanager"
+          fi
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          # CI-only SDK license acknowledgement; check sdkmanager's own exit code.
+          set +o pipefail
+          yes | "$manager" --sdk_root="$sdk" --licenses > "$RUNNER_TEMP/android-licenses.log"
+          set -o pipefail
+          "$manager" --sdk_root="$sdk" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n%s\n' "$(dirname "$manager")" "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -x "$sdk/build-tools/35.0.0/apksigner"
+          test -f "$sdk/ndk/27.1.12297006/source.properties"
+          test -x "$sdk/cmake/3.22.1/bin/cmake"
+      - name: Build offline debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon --console=plain assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Verify native libraries, JS bundle and debug signature
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          unzip -Z1 "$apk" > /tmp/auragrid-apk-entries.txt
+          grep -Fx 'lib/arm64-v8a/libauragrid_core.so' /tmp/auragrid-apk-entries.txt
+          grep -Fx 'lib/x86_64/libauragrid_core.so' /tmp/auragrid-apk-entries.txt
+          grep -Fx 'assets/index.android.bundle' /tmp/auragrid-apk-entries.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auragrid-debug-apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
