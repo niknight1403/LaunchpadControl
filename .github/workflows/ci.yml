@@ -95,7 +95,7 @@ jobs:
           set +o pipefail
           yes | "$manager" --sdk_root="$sdk" --licenses > "$RUNNER_TEMP/android-licenses.log"
           set -o pipefail
-          "$manager" --sdk_root="$sdk" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+          "$manager" --sdk_root="$sdk" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
           printf '%s\n%s\n' "$(dirname "$manager")" "$sdk/platform-tools" >> "$GITHUB_PATH"
           test -x "$sdk/build-tools/35.0.0/apksigner"
