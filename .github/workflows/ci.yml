@@ -45,6 +45,47 @@ jobs:
             android/app/src/main/cpp/tests/core_selftest.cpp -o core_selftest
           ./core_selftest
 
-  # Not covered on purpose: the Android app build (Gradle + NDK + Oboe) needs the
-  # Android SDK and a licensed NDK image. That runs locally per docs/BUILD.md.
-  # Everything else that can be verified without a device is verified here.
+
+  android:
+    name: Native Android APK (Oboe and JSI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle
+            android/gradle/wrapper/gradle-wrapper.properties
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Android native toolchain
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+      - name: Build offline debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon --console=plain assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Verify native libraries, JS bundle and debug signature
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          unzip -Z1 "$apk" > /tmp/auragrid-apk-entries.txt
+          grep -Fx 'lib/arm64-v8a/libauragrid_core.so' /tmp/auragrid-apk-entries.txt
+          grep -Fx 'lib/x86_64/libauragrid_core.so' /tmp/auragrid-apk-entries.txt
+          grep -Fx 'assets/index.android.bundle' /tmp/auragrid-apk-entries.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auragrid-debug-apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
