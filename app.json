@@ -30,7 +30,7 @@
         {
           "android": {
             "minSdkVersion": 29,
-            "compileSdkVersion": 35,
+            "compileSdkVersion": 36,
             "targetSdkVersion": 35,
             "ndkVersion": "27.1.12297006",
             "newArchEnabled": true,
